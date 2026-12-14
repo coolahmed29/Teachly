@@ -7,12 +7,12 @@ import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { authClient } from "@/lib/auth-client";
-import { landingPath } from "@/features/auth/logic";
+import { authErrorMessage, landingPath } from "@/features/auth/logic";
 import { signInSchema } from "@/features/auth/schema";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { SecureNote } from "@/components/layout/auth-layout";
-import { labels } from "@/lib/messages";
+import { errors, labels } from "@/lib/messages";
 
 type Values = { email: string; password: string };
 
@@ -31,12 +31,13 @@ export function SignInForm({ next, type, facebookEnabled }: { next?: string; typ
     setError("");
     const result = await authClient.signIn.email(values);
     if (result.error) {
-      setError(result.error.message ?? labels.verifySent);
+      setError(authErrorMessage(result.error, errors.INTERNAL));
       return;
     }
     const role = (result.data?.user as { role?: string } | undefined)?.role ?? type;
     router.push(landingPath(role, next));
   }
+  const fieldError = error || form.formState.errors.email?.message || form.formState.errors.password?.message;
   const submitVariant = type === "TEACHER" ? "teacher-purple" : "ink";
   return (
     <div>
@@ -70,7 +71,7 @@ export function SignInForm({ next, type, facebookEnabled }: { next?: string; typ
         <Link href={next ? `/forgot-password?next=${encodeURIComponent(next)}` : "/forgot-password"} className="text-[13px] font-semibold text-brand-link">
           {labels.forgotPassword}
         </Link>
-        {error ? <p role="alert" className="text-[14px] text-destructive">{error}</p> : null}
+        {fieldError ? <p role="alert" className="text-[14px] text-destructive">{fieldError}</p> : null}
         <Button type="submit" radius="auth" variant={submitVariant} className="h-[51px] w-full text-[15px]">
           {labels.signIn} →
         </Button>

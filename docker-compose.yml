@@ -6,7 +6,7 @@ services:
       POSTGRES_PASSWORD: teachly
       POSTGRES_DB: teachly
     ports:
-      - "5432:5432"
+      - "5434:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
       - ./docker/init-test-db.sql:/docker-entrypoint-initdb.d/01-test-db.sql

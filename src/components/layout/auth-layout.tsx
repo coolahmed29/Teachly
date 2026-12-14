@@ -38,8 +38,8 @@ export function AuthLayout({ children }: { children: React.ReactNode }) {
           ))}
         </div>
         <hr className="my-6 border-auth-border" />
-        <p className="text-[16px] font-bold text-ink">{labels.learnFromTheBest}</p>
-        <p className="mt-1 text-[15px] text-slate-text">{labels.learnBody}</p>
+        <p className="text-[16px] font-bold text-ink">{selected === "TEACHER" ? labels.teachWithTheBest : labels.learnFromTheBest}</p>
+        <p className="mt-1 text-[15px] text-slate-text">{selected === "TEACHER" ? labels.teacherDesc : labels.learnBody}</p>
         <Link href="/" className="mt-6 inline-flex min-h-11 items-center text-[19px] font-bold text-brand-link">
           ← {labels.backToSite}
         </Link>

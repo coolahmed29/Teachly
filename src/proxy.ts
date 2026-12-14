@@ -4,6 +4,8 @@ import { applySecurityHeaders, originBlocked, redirectToSignIn } from "@/lib/mid
 import { consumeRateLimit, limitForPath } from "@/lib/rateLimit";
 import { errors } from "@/lib/messages";
 import { fail } from "@/lib/api/envelope";
+import { AppError } from "@/lib/api/errors";
+import { logger } from "@/lib/log";
 
 export async function proxy(request: NextRequest) {
   const blocked = originBlocked(request);
@@ -13,8 +15,11 @@ export async function proxy(request: NextRequest) {
     const rule = limitForPath(request.nextUrl.pathname);
     try {
       await consumeRateLimit(`${ip}:${request.nextUrl.pathname}`, rule.limit, rule.windowMs);
-    } catch {
-      return applySecurityHeaders(fail("RATE_LIMITED", errors.RATE_LIMITED));
+    } catch (error) {
+      if (error instanceof AppError && error.code === "RATE_LIMITED") {
+        return applySecurityHeaders(fail("RATE_LIMITED", errors.RATE_LIMITED));
+      }
+      logger.error({ err: error }, "rate limit check failed");
     }
   }
   const redirect = redirectToSignIn(request);

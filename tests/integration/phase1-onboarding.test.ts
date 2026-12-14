@@ -18,7 +18,7 @@ const userIds: string[] = [];
 const subjectIds: string[] = [];
 const levelIds: string[] = [];
 
-async function verifiedTeacher(name: string) {
+async function newTeacher(name: string) {
   const email = `teacher-${randomUUID()}@teachly.test`;
   const password = "TeacherPass!123";
   const created = await registerTeacher(
@@ -26,7 +26,6 @@ async function verifiedTeacher(name: string) {
     null,
   );
   userIds.push(created.userId);
-  await prisma.user.update({ where: { id: created.userId }, data: { emailVerified: true } });
   return { ...created, email, password };
 }
 
@@ -110,18 +109,20 @@ test("registration requires both checkboxes, rejects a duplicate email, and suff
   expect(body.error.code).toBe("POLICIES_REQUIRED");
 });
 
-test("an unverified teacher cannot update the profile", async () => {
+test("a new teacher is verified on sign-up and can update the profile", async () => {
   const created = await registerTeacher(
-    { name: "Unverified Teacher", email: `unverified-${randomUUID()}@teachly.test`, password: "TeacherPass!123", country: "PK", timezone: "Asia/Karachi", acceptPolicies: true, acknowledgeCommission: true },
+    { name: "New Teacher", email: `new-${randomUUID()}@teachly.test`, password: "TeacherPass!123", country: "PK", timezone: "Asia/Karachi", acceptPolicies: true, acknowledgeCommission: true },
     null,
   );
   userIds.push(created.userId);
-  await expect(updateProfile(created.userId, { version: 1, city: "Karachi" }, null)).rejects.toBeInstanceOf(AppError);
-  await expect(updateProfile(created.userId, { version: 1, city: "Karachi" }, null)).rejects.toMatchObject({ code: "FORBIDDEN" });
+  const user = await prisma.user.findUniqueOrThrow({ where: { id: created.userId } });
+  expect(user.emailVerified).toBe(true);
+  const saved = await updateProfile(created.userId, { version: 1, city: "Karachi" }, null);
+  expect(saved).toBeTruthy();
 });
 
 test("profile limits persist completeness, documents keep history, and a foreign file is hidden", async () => {
-  const teacher = await verifiedTeacher("Profile Teacher");
+  const teacher = await newTeacher("Profile Teacher");
   const profile = await prisma.teacherProfile.findUniqueOrThrow({ where: { userId: teacher.userId } });
   await expect(updateProfile(teacher.userId, { version: profile.version, headline: "Too short" }, null)).rejects.toBeInstanceOf(AppError);
   const about = "I teach live English lessons with clear goals and homework after every class. Students leave knowing the next step.";
@@ -160,7 +161,7 @@ test("profile limits persist completeness, documents keep history, and a foreign
   store.put(good.storageKey, "image/jpeg", 1200);
   await confirmUpload(teacher.userId, good.fileId, store);
   const idDoc = await createDocument(teacher.userId, { kind: "ID", fileId: good.fileId }, null);
-  const stranger = await verifiedTeacher("Other Teacher");
+  const stranger = await newTeacher("Other Teacher");
   await expect(createDocument(stranger.userId, { kind: "ID", fileId: good.fileId }, null)).rejects.toMatchObject({ code: "NOT_FOUND" });
   await prisma.teacherDocument.update({ where: { id: idDoc.documentId }, data: { status: "REJECTED", rejectReason: "Blurry scan" } });
   const replacement = await presignUpload(teacher.userId, { kind: "ID_DOCUMENT", mime: "image/png", size: 1400 }, store);
@@ -171,7 +172,7 @@ test("profile limits persist completeness, documents keep history, and a foreign
 });
 
 test("the subject test hides answers, enforces the deadline and pass mark, and stops after two attempts", async () => {
-  const teacher = await verifiedTeacher("Test Teacher");
+  const teacher = await newTeacher("Test Teacher");
   const subject = await prisma.subject.create({
     data: { name: `IELTS ${randomUUID().slice(0, 8)}`, slug: `ielts-${randomUUID().slice(0, 8)}`, hasTest: true, active: true },
   });
@@ -208,7 +209,7 @@ test("the subject test hides answers, enforces the deadline and pass mark, and s
 });
 
 test("submit moves draft offers in the same transaction, and review approval publishes them", async () => {
-  const teacher = await verifiedTeacher("Review Teacher");
+  const teacher = await newTeacher("Review Teacher");
   const subject = await prisma.subject.create({ data: { name: `Math ${randomUUID().slice(0, 8)}`, slug: `math-${randomUUID().slice(0, 8)}`, hasTest: true, active: true } });
   const level = await prisma.level.create({ data: { name: `Advanced ${randomUUID().slice(0, 6)}`, slug: `adv-${randomUUID().slice(0, 8)}` } });
   subjectIds.push(subject.id);

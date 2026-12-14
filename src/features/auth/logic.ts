@@ -8,3 +8,10 @@ export function landingPath(role: Role | string, next?: string | null) {
   if (role === "ORG_ADMIN") return "/onboarding";
   return "/student";
 }
+
+export function authErrorMessage(error: unknown, fallback: string) {
+  const value = error as { message?: unknown; error?: { message?: unknown } } | null;
+  if (typeof value?.message === "string" && value.message) return value.message;
+  if (typeof value?.error?.message === "string" && value.error.message) return value.error.message;
+  return fallback;
+}

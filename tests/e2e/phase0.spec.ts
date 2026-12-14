@@ -42,7 +42,7 @@ test("390px auth pages do not scroll sideways", async ({ page }) => {
   }
 });
 
-test("student sign-up verifies through Mailpit and lands on the student home", async ({ page, request }) => {
+test("student sign-up signs in and lands on the student home", async ({ page }) => {
   test.setTimeout(90_000);
   const email = `e2e-${Date.now()}@teachly.test`;
   const password = "StudentPass!123";
@@ -52,23 +52,8 @@ test("student sign-up verifies through Mailpit and lands on the student home", a
   await page.getByLabel("Password").fill(password);
   await page.getByRole("checkbox").click();
   await page.getByRole("button", { name: "Register" }).click();
-  await expect(page.getByText("Check your email to verify the account, then sign in.")).toBeVisible({ timeout: 45_000 });
-
-  let verifyUrl = "";
-  for (let attempt = 0; attempt < 30 && !verifyUrl; attempt += 1) {
-    const list = await request.get("http://localhost:8025/api/v1/search?query=" + encodeURIComponent(email));
-    const body = (await list.json()) as { messages?: { ID: string }[] };
-    const id = body.messages?.[0]?.ID;
-    if (id) {
-      const message = await request.get(`http://localhost:8025/api/v1/message/${id}`);
-      const mail = (await message.json()) as { HTML?: string; Text?: string };
-      const raw = `${mail.HTML ?? ""} ${mail.Text ?? ""}`.replaceAll("&amp;", "&");
-      verifyUrl = raw.match(/https?:\/\/[^\s"'<>]+/g)?.find((url) => url.includes("verify-email") || url.includes("token=")) ?? "";
-    }
-    if (!verifyUrl) await page.waitForTimeout(500);
-  }
-  expect(verifyUrl).toContain("http");
-  await page.goto(verifyUrl);
+  await expect(page).toHaveURL(/\/student/, { timeout: 45_000 });
+  await page.context().clearCookies();
   await page.goto("/sign-in?type=STUDENT");
   await page.getByLabel("Email").fill(email);
   await page.getByLabel("Password").fill(password);

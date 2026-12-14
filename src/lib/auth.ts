@@ -4,6 +4,7 @@ import { prismaAdapter } from "better-auth/adapters/prisma";
 import { prisma } from "@/lib/prisma";
 import { getEnv } from "@/lib/env";
 import { sendEmail } from "@/lib/email";
+import { ensureTeacherProfile } from "@/features/teacher/bootstrap";
 
 const env = getEnv();
 const publicRoles = new Set(["STUDENT", "TEACHER", "ORG_ADMIN"]);
@@ -32,17 +33,11 @@ export const auth = betterAuth({
   },
   emailAndPassword: {
     enabled: true,
-    requireEmailVerification: true,
+    requireEmailVerification: false,
+    autoSignIn: true,
     minPasswordLength: 8,
     sendResetPassword: async ({ user, url }) => {
       await sendEmail("reset-password", user.email, { name: user.name, url });
-    },
-  },
-  emailVerification: {
-    sendOnSignUp: true,
-    autoSignInAfterVerification: false,
-    sendVerificationEmail: async ({ user, url }) => {
-      await sendEmail("verify-email", user.email, { name: user.name, url });
     },
   },
   socialProviders,
@@ -67,9 +62,20 @@ export const auth = betterAuth({
               ...user,
               role: publicRoles.has(requested) ? requested : "STUDENT",
               status: "ACTIVE",
+              emailVerified: true,
               timezone: user.timezone || "UTC",
             },
           };
+        },
+        after: async (user) => {
+          if (user.role === "TEACHER") {
+            await ensureTeacherProfile({
+              id: user.id,
+              name: user.name,
+              country: typeof user.country === "string" ? user.country : null,
+              timezone: typeof user.timezone === "string" ? user.timezone : "UTC",
+            });
+          }
         },
       },
     },

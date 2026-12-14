@@ -5,6 +5,7 @@ import { AppError } from "@/lib/api/errors";
 import { errors } from "@/lib/messages";
 import { sanitize } from "@/lib/sanitize";
 import { calcCompleteness } from "@/features/teacher/completeness";
+import { ensureTeacherProfile } from "@/features/teacher/bootstrap";
 
 export function plainText(value: string) {
   return sanitize(value).replace(/<[^>]+>/g, "").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").trim();
@@ -21,9 +22,7 @@ export function assertZone(timezone: string) {
 export async function requireVerifiedTeacher(userId: string) {
   const user = await prisma.user.findUnique({ where: { id: userId } });
   if (!user || user.role !== "TEACHER") throw new AppError("NOT_FOUND", errors.NOT_FOUND);
-  if (!user.emailVerified) throw new AppError("FORBIDDEN", errors.FORBIDDEN);
-  const profile = await prisma.teacherProfile.findUnique({ where: { userId } });
-  if (!profile) throw new AppError("NOT_FOUND", errors.NOT_FOUND);
+  const profile = await ensureTeacherProfile(user);
   return { user, profile };
 }
 
