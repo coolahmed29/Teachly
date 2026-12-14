@@ -5,11 +5,12 @@ import { Resend } from "resend";
 import nodemailer from "nodemailer";
 import { VerifyEmail } from "@/emails/verify-email";
 import { ResetPasswordEmail } from "@/emails/reset-password";
+import { NotificationEmail } from "@/emails/notification";
 import { enqueue } from "@/lib/jobs";
 import { getEnv } from "@/lib/env";
 
-export type EmailTemplate = "verify-email" | "reset-password";
-export type EmailProps = { name: string; url: string };
+export type EmailTemplate = "verify-email" | "reset-password" | "notification";
+export type EmailProps = { name: string; url: string; title?: string; body?: string };
 export type OutboundEmail = { to: string; subject: string; html: string };
 
 export interface MailTransport {
@@ -19,12 +20,19 @@ export interface MailTransport {
 const subjects: Record<EmailTemplate, string> = {
   "verify-email": "Verify your Teachly email",
   "reset-password": "Reset your Teachly password",
+  notification: "A Teachly update",
 };
 
 export async function renderEmail(template: EmailTemplate, props: EmailProps): Promise<OutboundEmail> {
-  const element = template === "verify-email" ? VerifyEmail(props) : ResetPasswordEmail(props);
+  const element =
+    template === "verify-email"
+      ? VerifyEmail(props)
+      : template === "reset-password"
+        ? ResetPasswordEmail(props)
+        : NotificationEmail(props);
   const html = await render(element);
-  return { to: "", subject: subjects[template], html };
+  const subject = template === "notification" && props.title ? props.title : subjects[template];
+  return { to: "", subject, html };
 }
 
 export function createCaptureTransport() {
