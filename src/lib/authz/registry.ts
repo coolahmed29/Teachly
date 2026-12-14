@@ -1,4 +1,4 @@
-/** Role grants for Phase 0 modules. Admin-only actions never leak to other roles. */
+/** Role grants. Admin-only actions never leak to other roles. */
 import { AppError } from "@/lib/api/errors";
 import { errors } from "@/lib/messages";
 
@@ -11,16 +11,54 @@ export const PERMISSIONS = [
   "settings.view",
   "settings.edit",
   "audit.view",
+  "teacher_profile.view",
+  "teacher_profile.edit",
+  "offers.view",
+  "offers.create",
+  "offers.edit",
+  "availability.view",
+  "availability.edit",
+  "lessons.view",
+  "lessons.report",
+  "earnings.view",
+  "earnings.export",
+  "payouts.request",
+  "teacher_review.view",
+  "teacher_review.approve",
+  "payouts_admin.view",
+  "payouts_admin.process",
 ] as const;
 export type Permission = (typeof PERMISSIONS)[number];
 
-export const adminOnly = new Set<Permission>(["users.edit", "settings.view", "settings.edit", "audit.view"]);
+export const adminOnly = new Set<Permission>([
+  "users.edit",
+  "settings.view",
+  "settings.edit",
+  "audit.view",
+  "payouts_admin.view",
+  "payouts_admin.process",
+]);
+
+const teacherOwn: Permission[] = [
+  "teacher_profile.view",
+  "teacher_profile.edit",
+  "offers.view",
+  "offers.create",
+  "offers.edit",
+  "availability.view",
+  "availability.edit",
+  "lessons.view",
+  "lessons.report",
+  "earnings.view",
+  "earnings.export",
+  "payouts.request",
+];
 
 const grants: Record<Role, ReadonlySet<Permission>> = {
   ADMIN: new Set(PERMISSIONS),
-  REVIEWER: new Set<Permission>(["users.view"]),
+  REVIEWER: new Set<Permission>(["users.view", "teacher_review.view", "teacher_review.approve"]),
   STUDENT: new Set(),
-  TEACHER: new Set(),
+  TEACHER: new Set(teacherOwn),
   ORG_ADMIN: new Set(),
 };
 

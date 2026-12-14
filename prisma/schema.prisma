@@ -45,6 +45,22 @@ model User {
   notifications      Notification[]
   auditLogs          AuditLog[]
   settingsUpdates    Settings[]
+  teacherProfile     TeacherProfile?
+  teacherDocuments   TeacherDocument[] @relation("DocumentOwner")
+  reviewedDocuments  TeacherDocument[] @relation("DocumentReviewer")
+  offers             Offer[]
+  priceChanges       OfferPriceHistory[]
+  availabilityRules  AvailabilityRule[]
+  timeOff            TimeOff[]
+  lessonsTeaching    Lesson[]          @relation("LessonTeacher")
+  lessonsLearning    Lesson[]          @relation("LessonStudent")
+  reportsSubmitted   LessonReport[]
+  journalsCreated    Journal[]
+  payoutAccount      PayoutAccount?
+  payouts            Payout[]
+  payoutsProcessed   Payout[]          @relation("PayoutProcessor")
+  reviewsGiven       ReviewAction[]    @relation("ReviewerActions")
+  testAttempts       TestAttempt[]
 
   @@map("users")
 }
@@ -160,7 +176,10 @@ model File {
   sizeBytes   Int        @map("size_bytes")
   status      FileStatus @default(PENDING)
   createdAt   DateTime   @default(now()) @map("created_at")
-  avatarUsers User[]     @relation("UserAvatar")
+  avatarUsers    User[]            @relation("UserAvatar")
+  profilePhotos  TeacherProfile[]  @relation("ProfilePhoto")
+  teacherDocs    TeacherDocument[]
+  offerVideos    Offer[]           @relation("OfferVideo")
 
   @@index([ownerId, kind])
   @@map("files")
@@ -190,26 +209,468 @@ model RateLimitBucket {
 }
 
 model Subject {
-  id   String @id @default(uuid()) @db.Uuid
-  name String @unique
-  slug String @unique
+  id      String  @id @default(uuid()) @db.Uuid
+  name    String  @unique
+  slug    String  @unique
+  hasTest Boolean @default(false) @map("has_test")
+  active  Boolean @default(true)
+  test    SubjectTest?
+  offers  Offer[]
+  links   TeacherSubject[]
 
   @@map("subjects")
 }
 
 model Level {
-  id   String @id @default(uuid()) @db.Uuid
-  name String @unique
-  slug String @unique
-  sort Int    @default(0)
+  id     String         @id @default(uuid()) @db.Uuid
+  name   String         @unique
+  slug   String         @unique
+  sort   Int            @default(0)
+  links  TeacherLevel[]
+  offers Offer[]
 
   @@map("levels")
 }
 
 model EducationSystem {
-  id   String @id @default(uuid()) @db.Uuid
-  name String @unique
-  slug String @unique
+  id    String @id @default(uuid()) @db.Uuid
+  name  String @unique
+  slug  String @unique
+  sort  Int    @default(0)
+  links TeacherEducationSystem[]
 
   @@map("education_systems")
+}
+
+enum ProfileStatus {
+  DRAFT
+  SUBMITTED
+  IN_REVIEW
+  CHANGES_REQUESTED
+  APPROVED
+  SUSPENDED
+}
+
+enum TeachMode {
+  ONLINE
+  ONSITE
+}
+
+enum ExperienceBand {
+  NEW
+  Y1_2
+  Y3_5
+  Y5_10
+  Y10_PLUS
+}
+
+enum TeacherDocKind {
+  ID
+  CERTIFICATE
+  DEMO_VIDEO
+}
+
+enum ReviewState {
+  PENDING
+  ACCEPTED
+  REJECTED
+}
+
+enum ReviewActionKind {
+  START
+  APPROVE
+  REQUEST_CHANGES
+  SUSPEND
+  REINSTATE
+}
+
+enum OfferFormat {
+  ONE_TO_ONE
+  GROUP
+}
+
+enum OfferStatus {
+  DRAFT
+  PENDING_REVIEW
+  LIVE
+  REJECTED
+  PAUSED
+  ARCHIVED
+}
+
+enum LessonKind {
+  DEMO
+  LESSON
+}
+
+enum LessonStatus {
+  REQUESTED
+  RESCHEDULE_PROPOSED
+  SCHEDULED
+  AWAITING_REPORT
+  COMPLETED
+  STUDENT_ABSENT_REVIEW
+  TEACHER_ABSENT
+  CANCELLED
+}
+
+enum Attendance {
+  HELD
+  STUDENT_ABSENT
+  TEACHER_ABSENT
+}
+
+enum JournalKind {
+  LESSON_HELD
+  PAYOUT_PAID
+  PAYOUT_REVERSAL
+  ADJUSTMENT
+}
+
+enum LedgerAccount {
+  STUDENT_PREPAID
+  TEACHER_AVAILABLE
+  TEACHER_PAID_OUT
+  PLATFORM_COMMISSION
+}
+
+enum PayoutStatus {
+  REQUESTED
+  PAID
+  REJECTED
+  CANCELLED
+}
+
+model TeacherProfile {
+  id               String          @id @default(uuid()) @db.Uuid
+  userId           String          @unique @map("user_id") @db.Uuid
+  user             User            @relation(fields: [userId], references: [id])
+  slug             String          @unique
+  status           ProfileStatus   @default(DRAFT)
+  headline         String?
+  about            String?
+  photoFileId      String?         @map("photo_file_id") @db.Uuid
+  photoFile        File?           @relation("ProfilePhoto", fields: [photoFileId], references: [id])
+  country          String?         @db.Char(2)
+  city             String?
+  timezone         String
+  languages        String[]
+  teachModes       TeachMode[]     @map("teach_modes")
+  yearsExperience  ExperienceBand? @map("years_experience")
+  highestDegree    String?         @map("highest_degree")
+  institute        String?
+  isFresh          Boolean         @default(false) @map("is_fresh")
+  completeness     Int             @default(0)
+  commissionAckAt  DateTime        @map("commission_ack_at")
+  submittedAt      DateTime?       @map("submitted_at")
+  approvedAt       DateTime?       @map("approved_at")
+  approvedById     String?         @map("approved_by") @db.Uuid
+  suspendedReason  String?         @map("suspended_reason")
+  version          Int             @default(1)
+  createdAt        DateTime        @default(now()) @map("created_at")
+  updatedAt        DateTime        @updatedAt @map("updated_at")
+  subjects         TeacherSubject[]
+  levels           TeacherLevel[]
+  systems          TeacherEducationSystem[]
+  documents        TeacherDocument[]
+  reviews          ReviewAction[]
+
+  @@index([status])
+  @@map("teacher_profiles")
+}
+
+model TeacherSubject {
+  teacherId String @map("teacher_id") @db.Uuid
+  subjectId String @map("subject_id") @db.Uuid
+  teacher   TeacherProfile @relation(fields: [teacherId], references: [id], onDelete: Cascade)
+  subject   Subject        @relation(fields: [subjectId], references: [id])
+
+  @@id([teacherId, subjectId])
+  @@map("teacher_subjects")
+}
+
+model TeacherLevel {
+  teacherId String @map("teacher_id") @db.Uuid
+  levelId   String @map("level_id") @db.Uuid
+  teacher   TeacherProfile @relation(fields: [teacherId], references: [id], onDelete: Cascade)
+  level     Level          @relation(fields: [levelId], references: [id])
+
+  @@id([teacherId, levelId])
+  @@map("teacher_levels")
+}
+
+model TeacherEducationSystem {
+  teacherId String @map("teacher_id") @db.Uuid
+  systemId  String @map("system_id") @db.Uuid
+  teacher   TeacherProfile  @relation(fields: [teacherId], references: [id], onDelete: Cascade)
+  system    EducationSystem @relation(fields: [systemId], references: [id])
+
+  @@id([teacherId, systemId])
+  @@map("teacher_education_systems")
+}
+
+model TeacherDocument {
+  id           String         @id @default(uuid()) @db.Uuid
+  teacherId    String         @map("teacher_id") @db.Uuid
+  teacher      User           @relation("DocumentOwner", fields: [teacherId], references: [id])
+  profileId    String         @map("profile_id") @db.Uuid
+  profile      TeacherProfile @relation(fields: [profileId], references: [id])
+  kind         TeacherDocKind
+  fileId       String         @map("file_id") @db.Uuid
+  file         File           @relation(fields: [fileId], references: [id])
+  status       ReviewState    @default(PENDING)
+  rejectReason String?        @map("reject_reason")
+  reviewedById String?        @map("reviewed_by") @db.Uuid
+  reviewedBy   User?          @relation("DocumentReviewer", fields: [reviewedById], references: [id])
+  reviewedAt   DateTime?      @map("reviewed_at")
+  createdAt    DateTime       @default(now()) @map("created_at")
+
+  @@index([teacherId, kind])
+  @@map("teacher_documents")
+}
+
+model SubjectTest {
+  id            String         @id @default(uuid()) @db.Uuid
+  subjectId     String         @unique @map("subject_id") @db.Uuid
+  subject       Subject        @relation(fields: [subjectId], references: [id])
+  questionCount Int            @default(20) @map("question_count")
+  durationMin   Int            @default(30) @map("duration_min")
+  active        Boolean        @default(true)
+  questions     TestQuestion[]
+  attempts      TestAttempt[]
+
+  @@map("subject_tests")
+}
+
+model TestQuestion {
+  id           String      @id @default(uuid()) @db.Uuid
+  testId       String      @map("test_id") @db.Uuid
+  test         SubjectTest @relation(fields: [testId], references: [id])
+  prompt       String
+  options      Json
+  correctIndex Int         @map("correct_index")
+  active       Boolean     @default(true)
+
+  @@map("test_questions")
+}
+
+model TestAttempt {
+  id          String      @id @default(uuid()) @db.Uuid
+  teacherId   String      @map("teacher_id") @db.Uuid
+  teacher     User        @relation(fields: [teacherId], references: [id])
+  testId      String      @map("test_id") @db.Uuid
+  test        SubjectTest @relation(fields: [testId], references: [id])
+  attemptNo   Int         @map("attempt_no")
+  questionIds String[]    @map("question_ids")
+  answers     Json?
+  startedAt   DateTime    @map("started_at")
+  deadlineAt  DateTime    @map("deadline_at")
+  submittedAt DateTime?   @map("submitted_at")
+  scorePct    Int?        @map("score_pct")
+  passed      Boolean?
+
+  @@index([teacherId, testId])
+  @@map("test_attempts")
+}
+
+model ReviewAction {
+  id         String           @id @default(uuid()) @db.Uuid
+  teacherId  String           @map("teacher_id") @db.Uuid
+  teacher    TeacherProfile   @relation(fields: [teacherId], references: [id])
+  reviewerId String           @map("reviewer_id") @db.Uuid
+  reviewer   User             @relation("ReviewerActions", fields: [reviewerId], references: [id])
+  action     ReviewActionKind
+  items      Json?
+  reason     String?
+  createdAt  DateTime         @default(now()) @map("created_at")
+
+  @@index([teacherId, createdAt])
+  @@map("review_actions")
+}
+
+model Offer {
+  id              String        @id @default(uuid()) @db.Uuid
+  teacherId       String        @map("teacher_id") @db.Uuid
+  teacher         User          @relation(fields: [teacherId], references: [id])
+  title           String
+  subjectId       String        @map("subject_id") @db.Uuid
+  subject         Subject       @relation(fields: [subjectId], references: [id])
+  levelId         String        @map("level_id") @db.Uuid
+  level           Level         @relation(fields: [levelId], references: [id])
+  format          OfferFormat
+  mode            TeachMode
+  priceCents      Int           @map("price_cents")
+  groupDiscountPct Int?         @map("group_discount_pct")
+  groupMax        Int?          @map("group_max")
+  description     String?
+  demoVideoFileId String?       @map("demo_video_file_id") @db.Uuid
+  demoVideo       File?         @relation("OfferVideo", fields: [demoVideoFileId], references: [id])
+  status          OfferStatus   @default(DRAFT)
+  rejectReason    String?       @map("reject_reason")
+  version         Int           @default(1)
+  createdAt       DateTime      @default(now()) @map("created_at")
+  updatedAt       DateTime      @updatedAt @map("updated_at")
+  priceHistory    OfferPriceHistory[]
+  lessons         Lesson[]
+
+  @@index([teacherId, status])
+  @@index([subjectId, status])
+  @@map("offers")
+}
+
+model OfferPriceHistory {
+  id             String   @id @default(uuid()) @db.Uuid
+  offerId        String   @map("offer_id") @db.Uuid
+  offer          Offer    @relation(fields: [offerId], references: [id])
+  oldPriceCents  Int?     @map("old_price_cents")
+  newPriceCents  Int      @map("new_price_cents")
+  oldDiscountPct Int?     @map("old_discount_pct")
+  newDiscountPct Int?     @map("new_discount_pct")
+  userId         String   @map("user_id") @db.Uuid
+  user           User     @relation(fields: [userId], references: [id])
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  @@index([offerId, createdAt])
+  @@map("offer_price_history")
+}
+
+model AvailabilityRule {
+  id        String   @id @default(uuid()) @db.Uuid
+  teacherId String   @map("teacher_id") @db.Uuid
+  teacher   User     @relation(fields: [teacherId], references: [id])
+  weekday   Int
+  startMin  Int      @map("start_min")
+  endMin    Int      @map("end_min")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@index([teacherId])
+  @@map("availability_rules")
+}
+
+model TimeOff {
+  id        String   @id @default(uuid()) @db.Uuid
+  teacherId String   @map("teacher_id") @db.Uuid
+  teacher   User     @relation(fields: [teacherId], references: [id])
+  startsAt  DateTime @map("starts_at")
+  endsAt    DateTime @map("ends_at")
+  reason    String?
+
+  @@index([teacherId, startsAt])
+  @@map("time_off")
+}
+
+model Lesson {
+  id                String       @id @default(uuid()) @db.Uuid
+  teacherId         String       @map("teacher_id") @db.Uuid
+  teacher           User         @relation("LessonTeacher", fields: [teacherId], references: [id])
+  studentId         String       @map("student_id") @db.Uuid
+  student           User         @relation("LessonStudent", fields: [studentId], references: [id])
+  offerId           String       @map("offer_id") @db.Uuid
+  offer             Offer        @relation(fields: [offerId], references: [id])
+  bookingId         String?      @map("booking_id") @db.Uuid
+  kind              LessonKind
+  format            OfferFormat
+  startsAt          DateTime     @map("starts_at")
+  endsAt            DateTime     @map("ends_at")
+  proposedStartsAt  DateTime?    @map("proposed_starts_at")
+  status            LessonStatus @default(REQUESTED)
+  priceCents        Int          @map("price_cents")
+  commissionRateSnapshot Decimal @map("commission_rate_snapshot") @db.Decimal(5, 2)
+  meetEventId       String?      @map("meet_event_id")
+  meetUrl           String?      @map("meet_url")
+  reportDueAt       DateTime?    @map("report_due_at")
+  version           Int          @default(1)
+  createdAt         DateTime     @default(now()) @map("created_at")
+  updatedAt         DateTime     @updatedAt @map("updated_at")
+  report            LessonReport?
+
+  @@index([teacherId, startsAt])
+  @@index([status, reportDueAt])
+  @@map("lessons")
+}
+
+model LessonReport {
+  id           String     @id @default(uuid()) @db.Uuid
+  lessonId     String     @unique @map("lesson_id") @db.Uuid
+  lesson       Lesson     @relation(fields: [lessonId], references: [id])
+  attendance   Attendance
+  notes        String?
+  progress     Json
+  homeworkTitle String?   @map("homework_title")
+  homeworkDueAt DateTime? @map("homework_due_at")
+  submittedById String    @map("submitted_by") @db.Uuid
+  submittedBy   User      @relation(fields: [submittedById], references: [id])
+  submittedAt   DateTime  @map("submitted_at")
+
+  @@map("lesson_reports")
+}
+
+model Journal {
+  id        String      @id @default(uuid()) @db.Uuid
+  kind      JournalKind
+  sourceKey String      @unique @map("source_key")
+  memo      String?
+  createdById String?   @map("created_by") @db.Uuid
+  createdBy User?       @relation(fields: [createdById], references: [id])
+  createdAt DateTime    @default(now()) @map("created_at")
+  lines     LedgerLine[]
+  payout    Payout?
+
+  @@map("journals")
+}
+
+model LedgerLine {
+  id          String        @id @default(uuid()) @db.Uuid
+  journalId   String        @map("journal_id") @db.Uuid
+  journal     Journal       @relation(fields: [journalId], references: [id])
+  account     LedgerAccount
+  teacherId   String?       @map("teacher_id") @db.Uuid
+  amountCents Int           @map("amount_cents")
+
+  @@index([teacherId, account])
+  @@map("ledger_lines")
+}
+
+model PayoutAccount {
+  id          String   @id @default(uuid()) @db.Uuid
+  teacherId   String   @unique @map("teacher_id") @db.Uuid
+  teacher     User     @relation(fields: [teacherId], references: [id])
+  holderName  String   @map("holder_name")
+  bankName    String   @map("bank_name")
+  country     String   @db.Char(2)
+  accountLast4 String  @map("account_last4")
+  accountEnc  String   @map("account_enc")
+  swift       String?
+  version     Int      @default(1)
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  @@map("payout_accounts")
+}
+
+model PayoutCounter {
+  id    Int @id
+  value Int @default(0)
+
+  @@map("payout_counter")
+}
+
+model Payout {
+  id           String       @id @default(uuid()) @db.Uuid
+  payoutNo     String       @unique @map("payout_no")
+  teacherId    String       @map("teacher_id") @db.Uuid
+  teacher      User         @relation(fields: [teacherId], references: [id])
+  amountCents  Int          @map("amount_cents")
+  status       PayoutStatus @default(REQUESTED)
+  requestedAt  DateTime     @default(now()) @map("requested_at")
+  processedById String?     @map("processed_by") @db.Uuid
+  processedBy  User?        @relation("PayoutProcessor", fields: [processedById], references: [id])
+  processedAt  DateTime?    @map("processed_at")
+  reference    String?
+  rejectReason String?      @map("reject_reason")
+  journalId    String?      @unique @map("journal_id") @db.Uuid
+  journal      Journal?     @relation(fields: [journalId], references: [id])
+  version      Int          @default(1)
+
+  @@index([teacherId, status])
+  @@map("payouts")
 }
