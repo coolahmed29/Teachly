@@ -1,0 +1,215 @@
+// Teachly data model: users, auth, settings, audit, files, and reference lists.
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum FileKind {
+  AVATAR
+  ID_DOCUMENT
+  CERTIFICATE
+  DEMO_VIDEO
+  LESSON_MATERIAL
+}
+
+enum FileStatus {
+  PENDING
+  READY
+  DELETED
+}
+
+model User {
+  id                 String    @id @default(uuid()) @db.Uuid
+  name               String
+  email              String    @unique
+  emailVerified      Boolean   @default(false) @map("email_verified")
+  image              String?
+  createdAt          DateTime  @default(now()) @map("created_at")
+  updatedAt          DateTime  @updatedAt @map("updated_at")
+  role               String    @default("STUDENT")
+  status             String    @default("ACTIVE")
+  country            String?   @db.Char(2)
+  timezone           String    @default("UTC")
+  imageFileId        String?   @map("image_file_id") @db.Uuid
+  policiesAcceptedAt DateTime? @map("policies_accepted_at")
+  version            Int       @default(1)
+  sessions           Session[]
+  accounts           Account[]
+  files              File[]    @relation("OwnedFiles")
+  avatarFile         File?     @relation("UserAvatar", fields: [imageFileId], references: [id])
+  notifications      Notification[]
+  auditLogs          AuditLog[]
+  settingsUpdates    Settings[]
+
+  @@map("users")
+}
+
+model Session {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @db.Uuid
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  token     String   @unique
+  expiresAt DateTime
+  ipAddress String?
+  userAgent String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId])
+  @@map("session")
+}
+
+model Account {
+  id                    String    @id @default(uuid()) @db.Uuid
+  userId                String    @db.Uuid
+  user                  User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  accountId             String
+  providerId            String
+  accessToken           String?   @db.Text
+  refreshToken          String?   @db.Text
+  idToken               String?   @db.Text
+  accessTokenExpiresAt  DateTime?
+  refreshTokenExpiresAt DateTime?
+  scope                 String?
+  password              String?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+
+  @@index([userId])
+  @@unique([providerId, accountId])
+  @@map("account")
+}
+
+model Verification {
+  id         String   @id @default(uuid()) @db.Uuid
+  identifier String
+  value      String
+  expiresAt  DateTime
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([identifier])
+  @@map("verification")
+}
+
+model Settings {
+  id                      Int      @id @default(1)
+  commissionRate          Decimal  @default(30.00) @map("commission_rate") @db.Decimal(5, 2)
+  demoMinutes             Int      @default(25) @map("demo_minutes")
+  lessonMinutes           Int      @default(50) @map("lesson_minutes")
+  lessonExpiryDays        Int      @default(30) @map("lesson_expiry_days")
+  bookingNoticeHours      Int      @default(24) @map("booking_notice_hours")
+  reportDeadlineHours     Int      @default(24) @map("report_deadline_hours")
+  groupMaxStudents        Int      @default(4) @map("group_max_students")
+  groupDiscountDefaultPct Int      @default(20) @map("group_discount_default_pct")
+  payoutMinCents          Int      @default(2000) @map("payout_min_cents")
+  payoutScheduleText      String?  @map("payout_schedule_text")
+  teacherTestPassPct      Int      @default(70) @map("teacher_test_pass_pct")
+  currency                String   @default("USD")
+  version                 Int      @default(1)
+  updatedById             String?  @map("updated_by") @db.Uuid
+  updatedBy               User?    @relation(fields: [updatedById], references: [id])
+  updatedAt               DateTime @updatedAt @map("updated_at")
+
+  @@map("settings")
+}
+
+model AuditLog {
+  id        String   @id @default(uuid()) @db.Uuid
+  actorId   String?  @map("actor_id") @db.Uuid
+  actor     User?    @relation(fields: [actorId], references: [id])
+  module    String
+  action    String
+  entity    String
+  entityId  String   @map("entity_id")
+  before    Json?
+  after     Json?
+  ip        String?
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@index([entity, entityId])
+  @@index([createdAt])
+  @@map("audit_logs")
+}
+
+model IdempotencyKey {
+  key         String
+  userId      String   @map("user_id") @db.Uuid
+  route       String
+  requestHash String   @map("request_hash")
+  response    Json
+  statusCode  Int      @map("status_code")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  @@id([key, userId])
+  @@map("idempotency_keys")
+}
+
+model File {
+  id          String     @id @default(uuid()) @db.Uuid
+  ownerId     String     @map("owner_id") @db.Uuid
+  owner       User       @relation("OwnedFiles", fields: [ownerId], references: [id])
+  kind        FileKind
+  storageKey  String     @unique @map("storage_key")
+  mime        String
+  sizeBytes   Int        @map("size_bytes")
+  status      FileStatus @default(PENDING)
+  createdAt   DateTime   @default(now()) @map("created_at")
+  avatarUsers User[]     @relation("UserAvatar")
+
+  @@index([ownerId, kind])
+  @@map("files")
+}
+
+model Notification {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @map("user_id") @db.Uuid
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type      String
+  title     String
+  body      String
+  link      String?
+  readAt    DateTime? @map("read_at")
+  createdAt DateTime  @default(now()) @map("created_at")
+
+  @@index([userId, readAt])
+  @@map("notifications")
+}
+
+model RateLimitBucket {
+  bucketKey String   @id @map("bucket_key")
+  tokens    Float
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@map("rate_limit_buckets")
+}
+
+model Subject {
+  id   String @id @default(uuid()) @db.Uuid
+  name String @unique
+  slug String @unique
+
+  @@map("subjects")
+}
+
+model Level {
+  id   String @id @default(uuid()) @db.Uuid
+  name String @unique
+  slug String @unique
+  sort Int    @default(0)
+
+  @@map("levels")
+}
+
+model EducationSystem {
+  id   String @id @default(uuid()) @db.Uuid
+  name String @unique
+  slug String @unique
+
+  @@map("education_systems")
+}

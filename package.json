@@ -5,7 +5,7 @@
   "packageManager": "pnpm@9.15.9",
   "scripts": {
     "dev": "next dev",
-    "build": "prisma generate && next build",
+    "build": "prisma generate --config prisma7.config.ts && next build",
     "start": "next start",
     "worker": "tsx src/worker/index.ts",
     "typecheck": "tsc --noEmit",
@@ -16,8 +16,8 @@
     "test:unit": "vitest run --project unit",
     "test:integration": "vitest run --project integration",
     "test:e2e": "playwright test",
-    "db:generate": "prisma generate",
-    "db:migrate": "prisma migrate dev",
+    "db:generate": "prisma generate --config prisma7.config.ts",
+    "db:migrate": "prisma migrate dev --config prisma7.config.ts",
     "db:seed": "tsx prisma/seed.ts"
   },
   "dependencies": {
