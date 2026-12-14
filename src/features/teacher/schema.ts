@@ -83,3 +83,29 @@ export const suspendSchema = z.object({
 export const versionSchema = z.object({
   version: z.number().int(),
 });
+
+export const offerWriteSchema = z.object({
+  title: z.string().trim().min(10).max(90),
+  subjectId: z.string().uuid(),
+  levelId: z.string().uuid(),
+  format: z.enum(["ONE_TO_ONE", "GROUP"]),
+  mode: z.enum(["ONLINE", "ONSITE"]),
+  price: z.string().trim().min(1),
+  groupDiscountPct: z.number().int().min(0).max(50).nullable().optional(),
+  groupMax: z.number().int().min(2).max(4).nullable().optional(),
+  description: z.string().max(2000).nullable().optional(),
+  demoVideoFileId: z.string().uuid().nullable().optional(),
+});
+export type OfferWrite = z.infer<typeof offerWriteSchema>;
+
+export const offerUpdateSchema = offerWriteSchema.extend({ version: z.number().int() });
+
+export const weeklyRulesSchema = z.object({
+  rules: z.array(z.object({ weekday: z.number().int().min(0).max(6), startMin: z.number().int(), endMin: z.number().int() })).max(84),
+});
+
+export const timeOffSchema = z.object({
+  startsAt: z.string().min(1),
+  endsAt: z.string().min(1),
+  reason: z.string().trim().max(200).nullable().optional(),
+});
